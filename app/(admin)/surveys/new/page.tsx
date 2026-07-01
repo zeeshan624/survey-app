@@ -1,0 +1,210 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+
+type Folder = {
+  _id: string;
+  name: string;
+  dtsLinked: boolean;
+};
+
+type SurveyField = {
+  _id: string;
+  label: string;
+  type: string;
+  required: boolean;
+};
+
+const MASTER_FIELDS = [
+  { key: "dts_id", label: "DTS ID", defaultChecked: true, locked: true },
+  { key: "dts_name", label: "DTS Name", defaultChecked: true, locked: true },
+  { key: "feeder_id", label: "Feeder ID", defaultChecked: true, locked: true },
+  { key: "feeder_name", label: "Feeder Name", defaultChecked: true, locked: true },
+  { key: "rating", label: "Rating", defaultChecked: false, locked: false },
+  { key: "type", label: "Type", defaultChecked: false, locked: false },
+];
+
+export default function NewSurveyPage() {
+  const router = useRouter();
+
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [folderId, setFolderId] = useState("");
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [folderFields, setFolderFields] = useState<SurveyField[]>([]);
+  const [selectedFields, setSelectedFields] = useState<string[]>([]);
+  const [masterFields, setMasterFields] = useState<string[]>([
+    "dts_id", "dts_name", "feeder_id", "feeder_name",
+  ]);
+  const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetch("/api/folders")
+      .then((res) => res.json())
+      .then((data) => setFolders(data.folders || []));
+  }, []);
+
+  useEffect(() => {
+    if (!folderId) {
+      setFolderFields([]);
+      setSelectedFields([]);
+      return;
+    }
+    fetch(`/api/fields?folderId=${folderId}`)
+      .then((res) => res.json())
+      .then((data) => {
+        const fields = data.fields || [];
+        setFolderFields(fields);
+        setSelectedFields(fields.map((f: SurveyField) => f._id));
+      });
+  }, [folderId]);
+
+  function toggleMasterField(key: string) {
+    setMasterFields((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  }
+
+  function toggleField(id: string) {
+    setSelectedFields((prev) =>
+      prev.includes(id) ? prev.filter((f) => f !== id) : [...prev, id]
+    );
+  }
+
+  async function handleSave(status: "draft" | "active") {
+    setError("");
+    if (!title.trim()) { setError("Survey ka naam zaroori hai"); return; }
+    if (!folderId) { setError("Folder select karna zaroori hai"); return; }
+
+    status === "draft" ? setSaving(true) : setPublishing(true);
+
+    try {
+      const res = await fetch("/api/surveys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title, description, folderId,
+          masterFields, fields: selectedFields, status,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(data.error || "Survey save nahi hua");
+        setSaving(false); setPublishing(false);
+        return;
+      }
+      router.push("/surveys");
+    } catch (err) {
+      setError("Kuch masla aaya, dobara koshish karein");
+      setSaving(false); setPublishing(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-xl">
+        <h1 className="text-lg font-semibold text-gray-900 sm:text-xl">
+          Naya survey banayein
+        </h1>
+
+        <div className="mt-6 flex flex-col gap-4">
+          <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-5">
+            <p className="mb-3 text-sm font-medium text-gray-500">1. Buniyadi maloomat</p>
+            <label className="block text-sm font-medium text-gray-700">Survey ka naam</label>
+            <input
+              type="text" value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="jaise: Feeder Maintenance Survey"
+              className="mt-1.5 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            />
+            <label className="mt-4 block text-sm font-medium text-gray-700">Tafseel (optional)</label>
+            <textarea
+              value={description} onChange={(e) => setDescription(e.target.value)}
+              rows={2}
+              className="mt-1.5 w-full resize-none rounded-md border border-gray-300 px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-5">
+            <p className="mb-3 text-sm font-medium text-gray-500">2. Folder link karein</p>
+            <select
+              value={folderId} onChange={(e) => setFolderId(e.target.value)}
+              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            >
+              <option value="">-- Folder select karein --</option>
+              {folders.map((f) => (
+                <option key={f._id} value={f._id}>
+                  {f.name} {f.dtsLinked ? "(DTS linked)" : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-5">
+            <p className="mb-3 text-sm font-medium text-gray-500">3. Master data se kaunse fields dikhayein?</p>
+            <div className="grid grid-cols-2 gap-2">
+              {MASTER_FIELDS.map((f) => (
+                <label key={f.key} className={`flex items-center gap-2 rounded-md p-2 text-sm ${f.locked ? "text-gray-500" : "text-gray-700"}`}>
+                  <input
+                    type="checkbox"
+                    checked={masterFields.includes(f.key)}
+                    onChange={() => !f.locked && toggleMasterField(f.key)}
+                    disabled={f.locked}
+                    className="h-4 w-4"
+                  />
+                  {f.label}
+                  {f.locked && <span className="text-xs text-gray-400">(default)</span>}
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {folderFields.length > 0 && (
+            <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-5">
+              <p className="mb-3 text-sm font-medium text-gray-500">4. Is survey me kaunse fields shamil karein?</p>
+              <div className="flex flex-col gap-2">
+                {folderFields.map((field) => (
+                  <label key={field._id} className="flex items-center gap-2 rounded-md p-2 text-sm text-gray-700">
+                    <input
+                      type="checkbox"
+                      checked={selectedFields.includes(field._id)}
+                      onChange={() => toggleField(field._id)}
+                      className="h-4 w-4"
+                    />
+                    {field.label}
+                    <span className="ml-auto text-xs text-gray-400">
+                      {field.type}{field.required ? " • zaroori" : ""}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {error && <p className="text-sm text-red-600">{error}</p>}
+
+          <div className="flex gap-3">
+            <button
+              onClick={() => handleSave("draft")}
+              disabled={saving || publishing}
+              className="flex-1 rounded-md border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 disabled:opacity-50"
+            >
+              {saving ? "Save ho raha hai..." : "Draft save karein"}
+            </button>
+            <button
+              onClick={() => handleSave("active")}
+              disabled={saving || publishing}
+              className="flex-1 rounded-md bg-blue-600 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+            >
+              {publishing ? "Publish ho raha hai..." : "Publish karein"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
