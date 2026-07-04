@@ -32,8 +32,11 @@ export default function NewSurveyPage() {
   const [description, setDescription] = useState("");
   const [folderId, setFolderId] = useState("");
   const [folders, setFolders] = useState<Folder[]>([]);
-  const [folderFields, setFolderFields] = useState<SurveyField[]>([]);
+
+  // orderedFields: folder ke saare fields, admin jis tarteeb me chahe unhe upar-neeche kar sakta hai
+  const [orderedFields, setOrderedFields] = useState<SurveyField[]>([]);
   const [selectedFields, setSelectedFields] = useState<string[]>([]);
+
   const [masterFields, setMasterFields] = useState<string[]>([
     "dts_id", "dts_name", "feeder_id", "feeder_name",
   ]);
@@ -49,7 +52,7 @@ export default function NewSurveyPage() {
 
   useEffect(() => {
     if (!folderId) {
-      setFolderFields([]);
+      setOrderedFields([]);
       setSelectedFields([]);
       return;
     }
@@ -57,7 +60,7 @@ export default function NewSurveyPage() {
       .then((res) => res.json())
       .then((data) => {
         const fields = data.fields || [];
-        setFolderFields(fields);
+        setOrderedFields(fields);
         setSelectedFields(fields.map((f: SurveyField) => f._id));
       });
   }, [folderId]);
@@ -74,6 +77,26 @@ export default function NewSurveyPage() {
     );
   }
 
+  // Field ko ek position upar le jayein
+  function moveFieldUp(index: number) {
+    if (index === 0) return;
+    setOrderedFields((prev) => {
+      const updated = [...prev];
+      [updated[index - 1], updated[index]] = [updated[index], updated[index - 1]];
+      return updated;
+    });
+  }
+
+  // Field ko ek position neeche le jayein
+  function moveFieldDown(index: number) {
+    setOrderedFields((prev) => {
+      if (index === prev.length - 1) return prev;
+      const updated = [...prev];
+      [updated[index], updated[index + 1]] = [updated[index + 1], updated[index]];
+      return updated;
+    });
+  }
+
   async function handleSave(status: "draft" | "active") {
     setError("");
     if (!title.trim()) { setError("Survey ka naam zaroori hai"); return; }
@@ -82,12 +105,17 @@ export default function NewSurveyPage() {
     status === "draft" ? setSaving(true) : setPublishing(true);
 
     try {
+      // Sirf selected fields, lekin orderedFields wali tarteeb ke sath
+      const fieldsInOrder = orderedFields
+        .filter((f) => selectedFields.includes(f._id))
+        .map((f) => f._id);
+
       const res = await fetch("/api/surveys", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title, description, folderId,
-          masterFields, fields: selectedFields, status,
+          masterFields, fields: fieldsInOrder, status,
         }),
       });
       const data = await res.json();
@@ -163,23 +191,58 @@ export default function NewSurveyPage() {
             </div>
           </div>
 
-          {folderFields.length > 0 && (
+          {orderedFields.length > 0 && (
             <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-5">
-              <p className="mb-3 text-sm font-medium text-gray-500">4. Is survey me kaunse fields shamil karein?</p>
+              <p className="mb-1 text-sm font-medium text-gray-500">4. Is survey me kaunse fields shamil karein?</p>
+              <p className="mb-3 text-xs text-gray-400">
+                Arrows se fields ki tarteeb (order) set karein — survey me isi order me dikhengi
+              </p>
               <div className="flex flex-col gap-2">
-                {folderFields.map((field) => (
-                  <label key={field._id} className="flex items-center gap-2 rounded-md p-2 text-sm text-gray-700">
+                {orderedFields.map((field, index) => (
+                  <div
+                    key={field._id}
+                    className="flex items-center gap-2 rounded-md border border-gray-100 p-2 text-sm text-gray-700"
+                  >
+                    <div className="flex flex-col">
+                      <button
+                        type="button"
+                        onClick={() => moveFieldUp(index)}
+                        disabled={index === 0}
+                        className="rounded p-0.5 text-gray-400 hover:text-gray-700 disabled:opacity-25"
+                        aria-label="Upar le jayein"
+                      >
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveFieldDown(index)}
+                        disabled={index === orderedFields.length - 1}
+                        className="rounded p-0.5 text-gray-400 hover:text-gray-700 disabled:opacity-25"
+                        aria-label="Neeche le jayein"
+                      >
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </button>
+                    </div>
+
                     <input
                       type="checkbox"
                       checked={selectedFields.includes(field._id)}
                       onChange={() => toggleField(field._id)}
                       className="h-4 w-4"
                     />
-                    {field.label}
-                    <span className="ml-auto text-xs text-gray-400">
+
+                    <span className="w-5 text-xs text-gray-400">{index + 1}.</span>
+
+                    <span className="flex-1">{field.label}</span>
+
+                    <span className="text-xs text-gray-400">
                       {field.type}{field.required ? " • zaroori" : ""}
                     </span>
-                  </label>
+                  </div>
                 ))}
               </div>
             </div>

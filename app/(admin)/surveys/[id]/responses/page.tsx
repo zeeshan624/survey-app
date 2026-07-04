@@ -28,6 +28,9 @@ type Response = {
   responses: Record<string, any>;
   createdAt: string;
   updatedAt: string;
+  status: "pending" | "completed";
+  completedAt?: string | null;
+  completionRemarks?: string;
 };
 
 const MASTER_LABELS: Record<string, string> = {
@@ -35,8 +38,15 @@ const MASTER_LABELS: Record<string, string> = {
   dts_name: "DTS Name",
   feeder_id: "Feeder ID",
   feeder_name: "Feeder Name",
-  rating: "Rating",
+  rating: "CT Meter",
   type: "Type",
+};
+
+type Column = {
+  uniqueKey: string; // React list key ke liye - hamesha unique
+  dataKey: string; // asal data fetch karne ke liye (backend field.key)
+  label: string;
+  isImage: boolean;
 };
 
 export default function ResponsesPage() {
@@ -51,6 +61,11 @@ export default function ResponsesPage() {
     label: string;
   } | null>(null);
   const [exporting, setExporting] = useState(false);
+
+  // Status change / remarks modal
+  const [completeModalFor, setCompleteModalFor] = useState<Response | null>(null);
+  const [remarksInput, setRemarksInput] = useState("");
+  const [statusUpdating, setStatusUpdating] = useState<string | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -83,47 +98,127 @@ export default function ResponsesPage() {
     load();
   }, [id]);
 
-  function getAllColumns(): { key: string; label: string; isImage: boolean }[] {
+  // uniqueKey hamesha alag hoga (index se), chahe field.key kahin bhi duplicate ho jaye
+  function getAllColumns(): Column[] {
     if (!survey) return [];
-    const cols: { key: string; label: string; isImage: boolean }[] = [];
+    const cols: Column[] = [];
+    let idx = 0;
 
     survey.masterFields.forEach((key) => {
-      cols.push({ key, label: MASTER_LABELS[key] || key, isImage: false });
+      cols.push({
+        uniqueKey: `master-${idx++}`,
+        dataKey: key,
+        label: MASTER_LABELS[key] || key,
+        isImage: false,
+      });
     });
 
     survey.fields.forEach((field) => {
       cols.push({
-        key: field.key,
+        uniqueKey: `field-${idx++}`,
+        dataKey: field.key,
         label: field.label,
         isImage: field.type === "image",
       });
       if (field.conditional?.enabled && field.conditional.followUp) {
         cols.push({
-          key: field.conditional.followUp.key,
+          uniqueKey: `field-${idx++}`,
+          dataKey: field.conditional.followUp.key,
           label: field.conditional.followUp.label,
           isImage: false,
         });
       }
     });
 
-    cols.push({ key: "__createdAt", label: "Submit date", isImage: false });
-    cols.push({ key: "__updatedAt", label: "Last update", isImage: false });
+    cols.push({
+      uniqueKey: `meta-${idx++}`,
+      dataKey: "__createdAt",
+      label: "Submit date",
+      isImage: false,
+    });
+    cols.push({
+      uniqueKey: `meta-${idx++}`,
+      dataKey: "__updatedAt",
+      label: "Last update",
+      isImage: false,
+    });
 
     return cols;
   }
 
-  function getCellValue(response: Response, key: string): any {
-    if (key === "__createdAt")
+  function getCellValue(response: Response, dataKey: string): any {
+    if (dataKey === "__createdAt")
       return new Date(response.createdAt).toLocaleString();
-    if (key === "__updatedAt")
+    if (dataKey === "__updatedAt")
       return new Date(response.updatedAt).toLocaleString();
 
     const masterFields = survey?.masterFields || [];
-    if (masterFields.includes(key)) {
-      return masterMap[response.dts_id]?.[key] || "—";
+    if (masterFields.includes(dataKey)) {
+      return masterMap[response.dts_id]?.[dataKey] || "—";
     }
 
-    return response.responses?.[key] ?? "—";
+    return response.responses?.[dataKey] ?? "—";
+  }
+
+  // "Completed" karne ke liye remarks modal khol dein
+  function openCompleteModal(resp: Response) {
+    setRemarksInput(resp.completionRemarks || "");
+    setCompleteModalFor(resp);
+  }
+
+  async function confirmComplete() {
+    if (!completeModalFor) return;
+    setStatusUpdating(completeModalFor._id);
+    try {
+      const res = await fetch(`/api/responses/${completeModalFor._id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: "completed",
+          completionRemarks: remarksInput,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setResponses((prev) =>
+          prev.map((r) => (r._id === data.response._id ? data.response : r))
+        );
+      }
+    } finally {
+      setStatusUpdating(null);
+      setCompleteModalFor(null);
+      setRemarksInput("");
+    }
+  }
+
+  // Wapis pending karne ke liye seedha (bina modal ke)
+  async function markPending(respId: string) {
+    setStatusUpdating(respId);
+    try {
+      const res = await fetch(`/api/responses/${respId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "pending" }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setResponses((prev) =>
+          prev.map((r) => (r._id === data.response._id ? data.response : r))
+        );
+      } else {
+        alert(data.error || "Status update nahi ho saka");
+      }
+    } finally {
+      setStatusUpdating(null);
+    }
+  }
+
+  // 24 ghante guzar chuke hain to wapis pending karne ki ijazat nahi
+  function canRevertToPending(resp: Response): boolean {
+    if (resp.status !== "completed" || !resp.completedAt) return true;
+    const hoursSinceCompleted =
+      (Date.now() - new Date(resp.completedAt).getTime()) / (1000 * 60 * 60);
+    return hoursSinceCompleted <= 24;
   }
 
   async function handleExport() {
@@ -132,18 +227,31 @@ export default function ResponsesPage() {
 
     try {
       const cols = getAllColumns();
-      const headers = cols.map((c) => c.label).join(",");
-      const rows = responses.map((resp) =>
-        cols
-          .map((col) => {
-            const val = getCellValue(resp, col.key);
-            const str = String(val === "—" ? "" : val);
-            return str.includes(",") || str.includes('"')
+      const headers = [
+        "Status",
+        "Completion date",
+        "Completion remarks",
+        ...cols.map((c) => c.label),
+      ].join(",");
+
+      const rows = responses.map((resp) => {
+        const statusCells = [
+          resp.status === "completed" ? "Completed" : "Pending",
+          resp.completedAt ? new Date(resp.completedAt).toLocaleString() : "",
+          resp.completionRemarks || "",
+        ];
+        const fieldCells = cols.map((col) => {
+          const val = getCellValue(resp, col.dataKey);
+          return String(val === "—" ? "" : val);
+        });
+        return [...statusCells, ...fieldCells]
+          .map((str) =>
+            str.includes(",") || str.includes('"')
               ? `"${str.replace(/"/g, '""')}"`
-              : str;
-          })
-          .join(",")
-      );
+              : str
+          )
+          .join(",");
+      });
 
       const csv = [headers, ...rows].join("\n");
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -201,9 +309,12 @@ export default function ResponsesPage() {
             <table className="min-w-full text-sm">
               <thead className="bg-gray-50">
                 <tr>
+                  <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-medium text-gray-500">
+                    Status
+                  </th>
                   {columns.map((col) => (
                     <th
-                      key={col.key}
+                      key={col.uniqueKey}
                       className="whitespace-nowrap px-4 py-3 text-left text-xs font-medium text-gray-500"
                     >
                       {col.label}
@@ -214,13 +325,61 @@ export default function ResponsesPage() {
               <tbody className="divide-y divide-gray-100">
                 {responses.map((resp) => (
                   <tr key={resp._id} className="hover:bg-gray-50">
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <div className="flex flex-col gap-1.5">
+                        <span
+                          className={`inline-flex w-fit items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+                            resp.status === "completed"
+                              ? "bg-green-100 text-green-700"
+                              : "bg-amber-100 text-amber-700"
+                          }`}
+                        >
+                          {resp.status === "completed" ? "Completed" : "Pending"}
+                        </span>
+
+                        {resp.status === "completed" && resp.completedAt && (
+                          <span className="text-xs text-gray-400">
+                            {new Date(resp.completedAt).toLocaleDateString()}
+                          </span>
+                        )}
+
+                        {resp.status === "completed" && resp.completionRemarks && (
+                          <span className="max-w-[160px] truncate text-xs text-gray-500" title={resp.completionRemarks}>
+                            {resp.completionRemarks}
+                          </span>
+                        )}
+
+                        {resp.status === "pending" ? (
+                          <button
+                            onClick={() => openCompleteModal(resp)}
+                            disabled={statusUpdating === resp._id}
+                            className="mt-1 rounded-md bg-green-50 px-2 py-1 text-xs font-medium text-green-700 disabled:opacity-50"
+                          >
+                            Completed karein
+                          </button>
+                        ) : canRevertToPending(resp) ? (
+                          <button
+                            onClick={() => markPending(resp._id)}
+                            disabled={statusUpdating === resp._id}
+                            className="mt-1 rounded-md bg-gray-100 px-2 py-1 text-xs font-medium text-gray-600 disabled:opacity-50"
+                          >
+                            Pending karein
+                          </button>
+                        ) : (
+                          <span className="mt-1 text-xs text-gray-400">
+                            lock
+                          </span>
+                        )}
+                      </div>
+                    </td>
+
                     {columns.map((col) => {
-                      const val = getCellValue(resp, col.key);
+                      const val = getCellValue(resp, col.dataKey);
                       const isImage = col.isImage && val && val !== "—";
 
                       return (
                         <td
-                          key={col.key}
+                          key={col.uniqueKey}
                           className="whitespace-nowrap px-4 py-3 text-gray-700"
                         >
                           {isImage ? (
@@ -260,6 +419,55 @@ export default function ResponsesPage() {
 
       </div>
 
+      {/* Completed karne wala modal - optional remarks ke sath */}
+      {completeModalFor && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4"
+          onClick={() => setCompleteModalFor(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg bg-white p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-base font-semibold text-gray-900">
+              Response ko Completed mark karein
+            </h2>
+            <p className="mt-1 text-sm text-gray-500">
+              DTS ID: <span className="font-medium">{completeModalFor.dts_id}</span>
+            </p>
+
+            <label className="mt-4 block text-sm font-medium text-gray-700">
+              Remarks (optional)
+            </label>
+            <textarea
+              value={remarksInput}
+              onChange={(e) => setRemarksInput(e.target.value)}
+              rows={3}
+              placeholder="Koi note likhna chahein to yahan likhein..."
+              className="mt-1.5 w-full resize-none rounded-md border border-gray-300 px-3 py-2 text-sm"
+            />
+
+            <div className="mt-4 flex gap-3">
+              <button
+                onClick={() => setCompleteModalFor(null)}
+                className="flex-1 rounded-md border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmComplete}
+                disabled={statusUpdating === completeModalFor._id}
+                className="flex-1 rounded-md bg-green-600 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+              >
+                {statusUpdating === completeModalFor._id
+                  ? "Save ho raha hai..."
+                  : "Completed confirm karein"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {imageModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4"
@@ -298,7 +506,7 @@ export default function ResponsesPage() {
               className="w-full rounded-md object-contain"
               style={{ maxHeight: "70vh" }}
             />
-            
+
              <a href={imageModal.url}
               target="_blank"
               rel="noopener noreferrer"

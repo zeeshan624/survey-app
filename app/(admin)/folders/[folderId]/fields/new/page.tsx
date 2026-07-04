@@ -29,8 +29,24 @@ export default function NewFieldPage() {
   const [triggerOn, setTriggerOn] = useState<"yes" | "no">("no");
   const [followUpLabel, setFollowUpLabel] = useState("");
   const [followUpType, setFollowUpType] = useState("text");
+
+  // Select field ke options
+  const [options, setOptions] = useState<string[]>([""]);
+
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  function addOption() {
+    setOptions((prev) => [...prev, ""]);
+  }
+
+  function updateOption(index: number, value: string) {
+    setOptions((prev) => prev.map((opt, i) => (i === index ? value : opt)));
+  }
+
+  function removeOption(index: number) {
+    setOptions((prev) => prev.filter((_, i) => i !== index));
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -46,9 +62,20 @@ export default function NewFieldPage() {
       return;
     }
 
+    // Select type ke liye kam se kam 1 option zaroori hai
+    const cleanedOptions = options.map((o) => o.trim()).filter(Boolean);
+    if (type === "select" && cleanedOptions.length < 1) {
+      setError("Kam se kam 1 option add karein");
+      return;
+    }
+
     setSaving(true);
     try {
       const payload: any = { folderId, label, type, required };
+
+      if (type === "select") {
+        payload.options = cleanedOptions;
+      }
 
       if (type === "yesno" && conditionalEnabled) {
         payload.conditional = {
@@ -135,6 +162,44 @@ export default function NewFieldPage() {
               Ye field zaroori hai (required)
             </label>
           </div>
+
+          {/* Select type ke options */}
+          {type === "select" && (
+            <div className="mt-4 rounded-md bg-gray-50 p-3">
+              <label className="block text-sm font-medium text-gray-700">
+                Options (jawab ke choices)
+              </label>
+              <div className="mt-2 flex flex-col gap-2">
+                {options.map((opt, index) => (
+                  <div key={index} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={opt}
+                      onChange={(e) => updateOption(index, e.target.value)}
+                      placeholder={`Option ${index + 1}`}
+                      className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+                    />
+                    {options.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeOption(index)}
+                        className="rounded-md border border-gray-300 px-2.5 py-2 text-sm text-red-600"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={addOption}
+                className="mt-2 rounded-md border border-dashed border-gray-300 px-3 py-1.5 text-sm text-blue-600"
+              >
+                + Option add karein
+              </button>
+            </div>
+          )}
 
           {type === "yesno" && (
             <div className="mt-4 rounded-md bg-gray-50 p-3">

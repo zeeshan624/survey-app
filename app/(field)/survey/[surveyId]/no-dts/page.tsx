@@ -82,6 +82,14 @@ export default function NoDtsSurveyPage() {
       if (field.required && !responses[field.key]) {
         return `"${field.label}" zaroori hai`;
       }
+      if (
+        field.conditional?.enabled &&
+        field.conditional.followUp?.required &&
+        responses[field.key] === field.conditional.triggerOn &&
+        !responses[field.conditional.followUp.key]
+      ) {
+        return `"${field.conditional.followUp.label}" zaroori hai`;
+      }
     }
     return "";
   }
@@ -165,6 +173,34 @@ export default function NoDtsSurveyPage() {
           />
         )}
 
+        {field.type === "select" && (
+          <div className="flex flex-col gap-2">
+            {field.options?.map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => setResponse(field.key, opt)}
+                className={`flex items-center gap-2.5 rounded-md border px-3 py-2.5 text-left text-sm transition-colors ${
+                  value === opt
+                    ? "border-blue-600 bg-blue-50 text-blue-700"
+                    : "border-gray-300 bg-white text-gray-700"
+                }`}
+              >
+                <span
+                  className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full border-2 ${
+                    value === opt ? "border-blue-600" : "border-gray-300"
+                  }`}
+                >
+                  {value === opt && (
+                    <span className="h-2 w-2 rounded-full bg-blue-600" />
+                  )}
+                </span>
+                {opt}
+              </button>
+            ))}
+          </div>
+        )}
+
         {field.type === "yesno" && (
           <div className="flex gap-3">
             <button
@@ -226,9 +262,14 @@ export default function NoDtsSurveyPage() {
           <div className="ml-3 border-l-2 border-blue-200 pl-3">
             <label className="text-sm font-medium text-gray-600">
               {field.conditional.followUp.label}
+              {field.conditional.followUp.required && (
+                <span className="ml-1 text-red-500">*</span>
+              )}
             </label>
             <input
-              type="text"
+              type={
+                field.conditional.followUp.type === "number" ? "number" : "text"
+              }
               value={responses[field.conditional.followUp.key] || ""}
               onChange={(e) =>
                 setResponse(field.conditional!.followUp!.key, e.target.value)
@@ -259,7 +300,10 @@ export default function NoDtsSurveyPage() {
         </div>
         <h2 className="mt-4 text-lg font-semibold text-gray-900">Submit ho gaya!</h2>
         <button
-          onClick={() => router.push(`/survey/${surveyId}/no-dts`)}
+          onClick={() => {
+            setResponses({});
+            setSubmitted(false);
+          }}
           className="mt-6 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white"
         >
           Naya entry karein
@@ -293,13 +337,27 @@ export default function NoDtsSurveyPage() {
             <h2 className="text-base font-semibold text-gray-900">Data confirm karein</h2>
             <div className="mt-4 max-h-64 overflow-y-auto rounded-md bg-gray-50 p-3">
               {survey?.fields.map((field) => (
-                <div key={field._id} className="flex justify-between py-1 text-sm">
-                  <span className="text-gray-500">{field.label}</span>
-                  <span className="font-medium">
-                    {responses[field.key]
-                      ? field.type === "image" ? "Image ✓" : String(responses[field.key])
-                      : "—"}
-                  </span>
+                <div key={field._id}>
+                  <div className="flex justify-between py-1 text-sm">
+                    <span className="text-gray-500">{field.label}</span>
+                    <span className="font-medium">
+                      {responses[field.key]
+                        ? field.type === "image" ? "Image ✓" : String(responses[field.key])
+                        : "—"}
+                    </span>
+                  </div>
+                  {field.conditional?.enabled &&
+                    field.conditional.followUp &&
+                    responses[field.key] === field.conditional.triggerOn && (
+                      <div className="flex justify-between py-1 pl-4 text-sm">
+                        <span className="text-gray-400">
+                          {field.conditional.followUp.label}
+                        </span>
+                        <span className="font-medium">
+                          {responses[field.conditional.followUp.key] || "—"}
+                        </span>
+                      </div>
+                    )}
                 </div>
               ))}
             </div>
