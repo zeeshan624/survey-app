@@ -10,12 +10,15 @@ const FIELD_TYPES = [
   { value: "select", label: "Select" },
   { value: "date", label: "Date" },
   { value: "yesno", label: "Yes/No" },
+  { value: "location", label: "Location (GPS)" },
+  { value: "employee", label: "Employee Number (naam auto-fetch)" },
 ];
 
 const FOLLOWUP_TYPES = [
   { value: "text", label: "Text" },
   { value: "number", label: "Number" },
   { value: "image", label: "Image" },
+  { value: "location", label: "Location (GPS)" },
 ];
 
 export default function NewFieldPage() {

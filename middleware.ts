@@ -18,5 +18,7 @@ export const config = {
     "/folders/:path*",
     "/surveys/:path*",
     "/import/:path*",
+    "/dts-lookup/:path*",
+    "/employees/:path*",
   ],
 };

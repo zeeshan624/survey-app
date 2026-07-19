@@ -24,6 +24,7 @@ const TYPE_LABELS: Record<string, string> = {
   select: "Select",
   date: "Date",
   yesno: "Yes/No",
+  location: "Location (GPS)",
 };
 
 export default function FolderFieldsPage() {
@@ -41,7 +42,12 @@ export default function FolderFieldsPage() {
   }, [folderId]);
 
   async function handleDelete(id: string) {
-    if (!confirm("Ye field delete karna chahte hain?")) return;
+    if (
+      !confirm(
+        "Ye field delete karna chahte hain? Agar ye field kisi survey me use ho rahi hai to wahan bhi hat jayegi."
+      )
+    )
+      return;
     await fetch(`/api/fields/${id}`, { method: "DELETE" });
     setFields((prev) => prev.filter((f) => f._id !== id));
   }
@@ -91,12 +97,20 @@ export default function FolderFieldsPage() {
                     )}
                   </div>
                 </div>
-                <button
-                  onClick={() => handleDelete(field._id)}
-                  className="text-sm text-red-600"
-                >
-                  Delete
-                </button>
+                <div className="flex items-center gap-3">
+                  <Link
+                    href={`/folders/${folderId}/fields/${field._id}/edit`}
+                    className="text-sm text-blue-600"
+                  >
+                    Edit
+                  </Link>
+                  <button
+                    onClick={() => handleDelete(field._id)}
+                    className="text-sm text-red-600"
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
 
               {field.conditional?.enabled && (

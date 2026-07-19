@@ -18,9 +18,9 @@ type SurveyField = {
 
 const MASTER_FIELDS = [
   { key: "dts_id", label: "DTS ID", defaultChecked: true, locked: true },
-  { key: "dts_name", label: "DTS Name", defaultChecked: true, locked: true },
-  { key: "feeder_id", label: "Feeder ID", defaultChecked: true, locked: true },
-  { key: "feeder_name", label: "Feeder Name", defaultChecked: true, locked: true },
+  { key: "dts_name", label: "DTS Name", defaultChecked: true, locked: false },
+  { key: "feeder_id", label: "Feeder ID", defaultChecked: true, locked: false },
+  { key: "feeder_name", label: "Feeder Name", defaultChecked: true, locked: false },
   { key: "rating", label: "Rating", defaultChecked: false, locked: false },
   { key: "type", label: "Type", defaultChecked: false, locked: false },
 ];
@@ -33,9 +33,11 @@ export default function NewSurveyPage() {
   const [folderId, setFolderId] = useState("");
   const [folders, setFolders] = useState<Folder[]>([]);
 
-  // orderedFields: folder ke saare fields, admin jis tarteeb me chahe unhe upar-neeche kar sakta hai
+  // orderedFields: folder ke saare fields, admin jis tarteeb me chahe unhe
+  // drag kar ke ya arrows se upar-neeche kar sakta hai
   const [orderedFields, setOrderedFields] = useState<SurveyField[]>([]);
   const [selectedFields, setSelectedFields] = useState<string[]>([]);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
 
   const [masterFields, setMasterFields] = useState<string[]>([
     "dts_id", "dts_name", "feeder_id", "feeder_name",
@@ -95,6 +97,29 @@ export default function NewSurveyPage() {
       [updated[index], updated[index + 1]] = [updated[index + 1], updated[index]];
       return updated;
     });
+  }
+
+  // ---- Drag-and-drop reordering ----
+  function handleDragStart(index: number) {
+    setDragIndex(index);
+  }
+
+  function handleDragOver(e: React.DragEvent) {
+    e.preventDefault(); // zaroori hai warna drop event fire nahi hoga
+  }
+
+  function handleDrop(dropIndex: number) {
+    if (dragIndex === null || dragIndex === dropIndex) {
+      setDragIndex(null);
+      return;
+    }
+    setOrderedFields((prev) => {
+      const updated = [...prev];
+      const [moved] = updated.splice(dragIndex, 1);
+      updated.splice(dropIndex, 0, moved);
+      return updated;
+    });
+    setDragIndex(null);
   }
 
   async function handleSave(status: "draft" | "active") {
@@ -195,14 +220,31 @@ export default function NewSurveyPage() {
             <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-5">
               <p className="mb-1 text-sm font-medium text-gray-500">4. Is survey me kaunse fields shamil karein?</p>
               <p className="mb-3 text-xs text-gray-400">
-                Arrows se fields ki tarteeb (order) set karein — survey me isi order me dikhengi
+                Row ko drag kar ke ya arrows se fields ki tarteeb (order) set karein —
+                survey me isi order me dikhengi
               </p>
               <div className="flex flex-col gap-2">
                 {orderedFields.map((field, index) => (
                   <div
                     key={field._id}
-                    className="flex items-center gap-2 rounded-md border border-gray-100 p-2 text-sm text-gray-700"
+                    draggable
+                    onDragStart={() => handleDragStart(index)}
+                    onDragOver={handleDragOver}
+                    onDrop={() => handleDrop(index)}
+                    className={`flex items-center gap-2 rounded-md border p-2 text-sm text-gray-700 ${
+                      dragIndex === index
+                        ? "border-blue-300 bg-blue-50"
+                        : "border-gray-100"
+                    }`}
                   >
+                    {/* Drag handle */}
+                    <span
+                      className="cursor-grab select-none text-gray-300 hover:text-gray-500"
+                      title="Drag kar ke order badlein"
+                    >
+                      ⠿⠿
+                    </span>
+
                     <div className="flex flex-col">
                       <button
                         type="button"

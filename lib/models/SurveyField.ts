@@ -6,7 +6,7 @@ const ConditionalFollowUpSchema = new Schema(
     label: { type: String, required: true },
     type: {
       type: String,
-      enum: ["text", "number", "image"],
+      enum: ["text", "number", "image", "location"],
       required: true,
     },
     required: { type: Boolean, default: false },
@@ -30,7 +30,7 @@ const SurveyFieldSchema = new Schema(
     label: { type: String, required: true },
     type: {
       type: String,
-      enum: ["text", "number", "image", "select", "date", "yesno"],
+      enum: ["text", "number", "image", "select", "date", "yesno", "location", "employee"],
       required: true,
     },
     options: [{ type: String }],

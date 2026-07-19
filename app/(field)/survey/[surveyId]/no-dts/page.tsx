@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { EMPLOYEES, getEmployeeName } from "@/lib/employeeData";
 
 type SurveyField = {
   _id: string;
@@ -31,6 +32,8 @@ export default function NoDtsSurveyPage() {
   const [survey, setSurvey] = useState<Survey | null>(null);
   const [responses, setResponses] = useState<Record<string, any>>({});
   const [imageUploading, setImageUploading] = useState<Record<string, boolean>>({});
+  const [locationCapturing, setLocationCapturing] = useState<Record<string, boolean>>({});
+  const [locationError, setLocationError] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [showConfirm, setShowConfirm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -48,6 +51,34 @@ export default function NoDtsSurveyPage() {
 
   function setResponse(key: string, value: any) {
     setResponses((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function handleCaptureLocation(key: string) {
+    if (!navigator.geolocation) {
+      setLocationError((prev) => ({ ...prev, [key]: "Ye browser location support nahi karta" }));
+      return;
+    }
+
+    setLocationCapturing((prev) => ({ ...prev, [key]: true }));
+    setLocationError((prev) => ({ ...prev, [key]: "" }));
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        // "lat,lng" string format use kar rahe hain - Flutter app bhi
+        // isi format me location save karta hai, taake data consistent rahe
+        const value = `${position.coords.latitude},${position.coords.longitude}`;
+        setResponse(key, value);
+        setLocationCapturing((prev) => ({ ...prev, [key]: false }));
+      },
+      () => {
+        setLocationError((prev) => ({
+          ...prev,
+          [key]: "Location capture nahi ho saki - permission allow karein",
+        }));
+        setLocationCapturing((prev) => ({ ...prev, [key]: false }));
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
   }
 
   async function handleImageUpload(key: string, file: File) {
@@ -81,6 +112,13 @@ export default function NoDtsSurveyPage() {
     for (const field of survey.fields) {
       if (field.required && !responses[field.key]) {
         return `"${field.label}" zaroori hai`;
+      }
+      if (
+        field.required &&
+        field.type === "employee" &&
+        !responses[`${field.key}_name`]
+      ) {
+        return `"${field.label}" ke liye valid Employee Number likhein`;
       }
       if (
         field.conditional?.enabled &&
@@ -228,6 +266,37 @@ export default function NoDtsSurveyPage() {
           </div>
         )}
 
+        {field.type === "location" && (
+          <div className="flex flex-col gap-1.5">
+            {value ? (
+              <div className="flex items-center justify-between rounded-md border border-gray-300 px-3 py-2 text-sm">
+                <span className="text-gray-700">📍 {value}</span>
+                <button
+                  type="button"
+                  onClick={() => handleCaptureLocation(field.key)}
+                  className="text-xs text-blue-600"
+                >
+                  Dobara capture karein
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleCaptureLocation(field.key)}
+                disabled={locationCapturing[field.key]}
+                className="rounded-md border border-dashed border-gray-300 px-4 py-3 text-sm text-gray-500"
+              >
+                {locationCapturing[field.key]
+                  ? "Location capture ho rahi hai..."
+                  : "📍 Current Location Capture Karein"}
+              </button>
+            )}
+            {locationError[field.key] && (
+              <span className="text-xs text-red-500">{locationError[field.key]}</span>
+            )}
+          </div>
+        )}
+
         {field.type === "image" && (
           <div>
             {value ? (
@@ -255,6 +324,56 @@ export default function NoDtsSurveyPage() {
                 />
               </label>
             )}
+          </div>
+        )}
+
+        {field.type === "employee" && (
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <input
+                type="text"
+                inputMode="numeric"
+                list={`employee-suggestions-${field.key}`}
+                value={value || ""}
+                onChange={(e) => {
+                  const num = e.target.value;
+                  setResponse(field.key, num);
+                  const name = getEmployeeName(num);
+                  setResponse(`${field.key}_name`, name || "");
+                }}
+                placeholder="Employee Number likhein"
+                className="rounded-md border border-gray-300 px-3 py-2 text-sm"
+              />
+              {/* Number type karte hi browser suggestions dikhayega (ID - Naam) */}
+              <datalist id={`employee-suggestions-${field.key}`}>
+                {EMPLOYEES.map((emp) => (
+                  <option key={emp.employee_id} value={emp.employee_id}>
+                    {emp.employee_name}
+                  </option>
+                ))}
+              </datalist>
+              {value && !responses[`${field.key}_name`] && (
+                <p className="text-xs text-red-500">
+                  Ye Employee Number system me nahi mila
+                </p>
+              )}
+            </div>
+
+            {/* Employee Name - locked, sirf auto-fetch se bharti hai */}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium text-gray-700">
+                Employee Name
+                {field.required && <span className="ml-1 text-red-500">*</span>}
+              </label>
+              <input
+                type="text"
+                value={responses[`${field.key}_name`] || ""}
+                disabled
+                readOnly
+                placeholder="Employee number se auto-fetch hoga"
+                className="cursor-not-allowed rounded-md border border-gray-300 bg-gray-100 px-3 py-2 text-sm text-gray-600"
+              />
+            </div>
           </div>
         )}
 

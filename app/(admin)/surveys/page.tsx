@@ -99,6 +99,12 @@ export default function SurveysPage() {
 
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Link
+                  href={`/surveys/${survey._id}/edit`}
+                  className="rounded-md bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700"
+                >
+                  Edit
+                </Link>
+                <Link
                   href={`/surveys/${survey._id}/responses`}
                   className="rounded-md bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700"
                 >

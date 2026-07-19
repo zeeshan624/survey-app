@@ -99,7 +99,13 @@ export default function FoldersPage() {
               <p className="mt-2 text-xs text-gray-400">
                 {new Date(folder.createdAt).toLocaleDateString()}
               </p>
-              <div className="mt-3 flex gap-2">
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link
+                  href={`/folders/${folder._id}/edit`}
+                  className="rounded-md bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700"
+                >
+                  Edit
+                </Link>
                 <Link
                   href={`/folders/${folder._id}/fields`}
                   className="rounded-md bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700"
